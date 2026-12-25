@@ -160,7 +160,7 @@ html.tall,html.tall body{height:var(--H)}html.tall #cam,html.tall #start{display
 .shots p{display:flex;margin:4px 0 0;justify-content:space-between}.shots button{width:36px;height:36px;border-radius:9px;background:#39393d}.shots button:disabled{opacity:.35}
 #homeGo{background:var(--y);color:#000;font-weight:600}#homeGo:disabled{background:#39393d;color:#aeaeb2}
 </style>
-<link rel="stylesheet" href="tours.css?v=2f9188a2">
+<link rel="stylesheet" href="tours.css?v=24661e50">
 </head>
 <body>
 <video id="video" playsinline muted autoplay aria-hidden="true"></video>
@@ -472,9 +472,10 @@ class CardTracker {
     if (!H) {
       const near = this.H; this.paperOk = false;
       H = this.detect(near);
+      if (H && !near && this.frail) { const p = this.pw; this.pw = { H, n: p && this.frames - p.f < 3 && this.quadDist(p.H, H) < 70 ? p.n + 1 : 1, f: this.frames }; if (this.pw.n < 2) H = null; }
       if (H) { fresh = !this.H || this.quadDist(H, this.H) > 40; }
     }
-    if (H && !fresh && (this.age === 3 || this.age === 9 || (this.age % 10 === 5 && this.fair < .86 && this.age < 400))) { // juste après l'accroche, vérifier qu'on a pris le bon cadre
+    if (H && !fresh && (this.age === 3 || this.age === 9 || (this.age % 10 === 5 && this.fair < .86 && this.age < 400) || (this.hid >= 0 && this.age % 4 === 2))) { // juste après l'accroche, vérifier qu'on a pris le bon cadre
       const P = this.paper, keep = this.sig, g = this.grade(H); this.sig = null; let D = this.detect(null); this.sig = keep;
       if (D) { const c = cornersOf(D), f = homographyFrom([c[2], c[3], c[0], c[1]]); if (this.quadDist(f, H) < this.quadDist(D, H)) D = f; }
       if (D && this.quadDist(D, H) > 6 && this.grade(D) > g * (this.fair < .86 ? 1.02 : 1.12)) { H = D; fresh = true; this.memo = null; } else this.paper = P;
@@ -483,6 +484,9 @@ class CardTracker {
       H = this.detect(this.H); fresh = !!H;
     }
     if (H) {
+      if (fresh) this.hid = this.hidden(H); else if (this.hid >= 0) { // bord encore jamais vu : le recalculer, puis le caler dès qu'il entre dans l'image
+        const v = this.seen(H)[this.hid]; if (v < .5) { const C = this.complete(H, this.hid); if (C.every(Number.isFinite) && this.metric(C, .6)) { const e = this.edges(C, 3), n = e.good > 1 && solveH(e.cons.concat(this.prior(C, .08)), C, 1); H = n && this.quadDist(n, C) < 25 ? n : C; } } if (v > .15) { const e = this.edges(H, 11), n = e.sides[this.hid] > 5 && solveH(e.cons.concat(this.prior(H, .02)), H, 1.2); if (n && this.metric(n, .5)) { H = n; if (v > .7) this.hid = -1; } else if (v > .9) this.hid = -1; }
+      }
       const c = cornersOf(H);
       if (this.H && !fresh) {
         const p = cornersOf(this.H);
@@ -494,6 +498,7 @@ class CardTracker {
       this.smooth(c, fresh);
       this.analyse(fresh || this.age <= 1); if (fresh && !this.again) { this.memo = null; this.vote = 0; } if (fresh && this.again) this.age = 12; this.again = false; if (fresh || this.age < 12 || this.conf > .8) this.learn(H, fresh && !this.memo); this.memo = null; this.sense(H);
       if (fresh) this.fair = .9; if (this.metric(H, .6)) this.fair += (this.fit - this.fair) * .08; if ((this.age > 25 && this.fair < .3) || this.doubt(H)) { this.memo = this.ref = null; this.H = null; this.reset(); return { found: false, H: null, Hprev: null, coasting: false }; } // forme impossible pour une carte
+      if (this.age > 8 && this.hid < 0 && this.hidden(H) < 0) { this.size = Math.hypot(...sub(apply(H, 1, .5), apply(H, 0, .5))); this.sizeAt = this.frames; }
       const sg = this.signature(H);
       if (fresh || !this.sig) this.sig = sg; else for (let k = 0; k < sg.length; k++) if (sg[k] >= 0) this.sig[k] = this.sig[k] < 0 ? sg[k] : this.sig[k] + (sg[k] - this.sig[k]) * .15;
     } else if (this.H && this.coast < this.maxCoast && this.speed < 14 && this.vel && this.age > 3) {
@@ -507,6 +512,19 @@ class CardTracker {
       }
     } else this.reset();
     return { found: !!this.H, H: this.Hs, Hprev: this.Hprev, coasting: this.coast > 0 };
+  }
+
+  // Part de chaque bord (haut, droite, bas, gauche) qui est dans l'image
+  seen(H) {
+    return UNIT.map((a, s) => { const b = UNIT[(s + 1) % 4]; let n = 0; for (let i = 0; i < 12; i++) { const t = .08 + .84 * i / 11, p = apply(H, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t); if (p[0] > 4 && p[1] > 4 && p[0] < this.w - 5 && p[1] < this.h - 5) n++; } return n / 12; });
+  }
+  hidden(H) { const v = this.seen(H); let k = 0; for (let i = 1; i < 4; i++) if (v[i] < v[k]) k = i; return v[k] < .3 ? k : -1; }
+  // Complète la carte : le bord opposé visible et les vraies proportions donnent le bord caché
+  complete(H, hid) {
+    const f = this.focal, cx = this.w / 2, cy = this.h / 2, col = j => [(H[j] - cx * H[6 + j]) / f, (H[3 + j] - cy * H[6 + j]) / f, H[6 + j]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = a => Math.sqrt(dot(a, a));
+    let a = col(0), b = col(1), t = col(2); const v = hid % 2 === 0, x = v ? a : b, y = v ? b : a, lx = len(x), r = x.map(e => e / lx); let y2 = [y[0], y[1], y[2] * .9]; const k = dot(y2, r); y2 = y2.map((e, i) => e - k * r[i]); const ly = len(y2), L = v ? lx / ASPECT : lx * ASPECT; y2 = y2.map(e => e / ly * L);
+    if (hid === 0 || hid === 3) t = t.map((e, i) => e + y[i] - y2[i]); if (v) b = y2; else a = y2;
+    const c = [a, b, t], o = new Array(9); for (let j = 0; j < 3; j++) { o[j] = f * c[j][0] + cx * c[j][2]; o[3 + j] = f * c[j][1] + cy * c[j][2]; o[6 + j] = c[j][2]; } return o.map(e => e / o[8]);
   }
 
   quadDist(A, B) {
@@ -549,6 +567,12 @@ class CardTracker {
     return (ab - sa * sb / n) / Math.sqrt(va * vb + 1) > .35;
   }
 
+  // Le chiffre est au-dessus du symbole : la bande à côté du chiffre doit être blanche, celle d'en dessous imprimée
+  upright(H, u0, v0) {
+    const g = this.cur[0], P = this.paper, fu = u0 ? -1 : 1, fv = v0 ? -1 : 1, box = (x0, x1, y0, y1) => { let k = 0, n = 0, c = 0; for (let j = 0; j < 12; j++) for (let i = 0; i < 9; i++) { const p = apply(H, u0 + fu * (x0 + (x1 - x0) * i / 8) / 63, v0 + fv * (y0 + (y1 - y0) * j / 11) / 88), s = this.sample(g, p[0], p[1]); if (s >= 0) { n++; if (s < .7 * P) k++; const q = (Math.round(p[1]) * this.w + Math.round(p[0])) * 4, C = this.rgba; if (s > .3 * P && C[q] > 1.15 * C[q + 1] && C[q + 1] > 1.04 * C[q + 2] && C[q] < 2.4 * C[q + 2]) c++; } } return n > 60 && c < n * .18 ? k / n : -1; };
+    const side = box(9.6, 16.5, 1.8, 5.4), low = box(2.2, 8.6, 10, 20), rank = box(2.2, 8.6, 2.6, 9); return side < 0 || low < 0 || rank < 0 ? 0 : side < .07 && low > .05 ? (rank > .1 ? 1 : 0) : -1;
+  }
+
   // Certaines caméras avant livrent l'image en miroir : les index sont alors dans les deux autres coins
   corner(H, u0, v0) { // 0 à 1 : un signe imprimé, avec du papier blanc autour
     const g = this.cur[0], P = this.paper, at = (u, v) => { const p = apply(H, u, v); return this.sample(g, p[0], p[1]); }, fu = u0 ? -1 : 1, fv = v0 ? -1 : 1, U = u => u0 + fu * u, V = v => v0 + fv * v; let k = 0, w = 0, m = 0;
@@ -561,6 +585,9 @@ class CardTracker {
     if (!this.canMirror) return false; if (this.age <= 1) { this.odd = 0; this.proof = 0; }
     if (this.age > 1 && this.age < 9 && this.looksLikeCard(H, true)) this.proof++; if (this.age === 9 && !this.proof && this.conf < .97) return true;
     if (this.age % 3) return false; this.odd += ((this.skinRing(H) > .38 ? 1 : 0) - this.odd) * .35; return this.odd > .75;
+  }
+  skinIn(H) { // part de l'intérieur qui a la couleur de la peau
+    let k = 0, n = 0; const c = this.rgba; for (let j = 0; j < 12; j++) for (let i = 0; i < 9; i++) { const p = apply(H, .14 + .72 * i / 8, .12 + .76 * j / 11), x = Math.round(p[0]), y = Math.round(p[1]); if (x < 0 || y < 0 || x >= this.w || y >= this.h) continue; const q = (y * this.w + x) * 4; n++; if (this.isFace(c[q], c[q + 1], c[q + 2])) k++; } return n > 20 ? k / n : 0;
   }
   skinRing(H) { // part du tour qui a la couleur de la peau
     let k = 0, n = 0; const c = this.rgba;
@@ -596,18 +623,19 @@ class CardTracker {
   looksLikeCard(H, strict) {
     const g = this.cur[0], ring = [];
     const at = (u, v) => { const p = apply(H, u, v); return this.sample(g, p[0], p[1]); };
-    let outN = 0, outD = 0; const prev = [-1, -1, -1, -1], rough = [];
+    let outN = 0, outD = 0; const prev = [-1, -1, -1, -1], rough = [], vis = [0, 0, 0, 0];
     for (let i = 0; i < SIDE_N; i++) {
       const t = 0.09 + 0.82 * i / (SIDE_N - 1);
       let sd = 0;
       for (const [u, v] of [[t, .018], [1 - t, .982], [.024, t], [.976, t]]) {
         const id = sd++;
         if (!strict && this.mask[Math.min(MH - 1, (v * MH) | 0) * MW + Math.min(MW - 1, (u * MW) | 0)] > .3) continue; // un doigt est posé là
-        const s = at(u, v); if (s >= 0) ring.push(s);
+        const s = at(u, v); if (s >= 0) { ring.push(s); vis[id]++; }
         if (s >= 0 && prev[id] >= 0) rough.push(Math.abs(s - prev[id])); prev[id] = s;
       }
     }
     if (ring.length < SIDE_N * .75) return !strict;
+    this.partial = strict && Math.min(...vis) < SIDE_N * .55; this.weak = false; const V = vis.map(n => n >= SIDE_N * .2); if (this.partial && (V.filter(Boolean).length < 3 || Math.max(...vis) < SIDE_N * .8)) return false;
     const sorted = ring.slice().sort((a, b) => a - b), P = sorted[(sorted.length * 0.85) | 0];
     if (P < 45) return false;
     const frac = ring.filter(x => x > 0.72 * P).length / ring.length;
@@ -623,20 +651,29 @@ class CardTracker {
       const p = apply(H, u, v), x = Math.round(p[0]), y = Math.round(p[1]); if (x < 0 || y < 0 || x >= this.w || y >= this.h) continue;
       const k = (y * this.w + x) * 4, c = this.rgba; if (Math.min(c[k], c[k + 1], c[k + 2]) > .72 * P) { R += c[k]; G += c[k + 1]; B += c[k + 2]; }
     }
-    if (this.canMirror && this.skinRing(H) > .38) return false; // selfie : un visage n'est pas du papier
+    if (this.canMirror ? this.skinRing(H) > .38 || this.skinIn(H) > .45 : this.skinIn(H) > .6) return false; // selfie : un visage n'est pas du papier
     if (G > 1.15 * Math.max(R, B) || B > 1.35 * R || R > 2.4 * B || R > 1.7 * G) return false;
-    const far = [0, 0, 0, 0];
+    const far = [0, 0, 0, 0], num = [0, 0, 0, 0], same = [0, 0, 0, 0];
     for (let i = 0; i < SIDE_N; i++) { // le tour diffère du papier : plus sombre, ou plus clair (mur, fenêtre)
       const t = 0.09 + 0.82 * i / (SIDE_N - 1);
-      for (const [e, u, v, a, b] of [[0, t, -.035, t, .022], [1, 1 - t, 1.035, 1 - t, .978], [2, -.05, t, .03, t], [3, 1.05, t, .97, t]]) { const s = at(u, v), z = at(a, b); if (s >= 0 && z >= 0) { outN++; if (s < .86 * P) { outD++; far[e]++; } else if (Math.abs(s - z) > Math.max(5 + this.noise, .055 * P)) { outD += .8; far[e]++; } } }
+      for (const [e, u, v, a, b] of [[0, t, -.035, t, .022], [1, 1 - t, 1.035, 1 - t, .978], [2, -.05, t, .03, t], [3, 1.05, t, .97, t]]) { const s = at(u, v), z = at(a, b); if (s >= 0 && z >= 0) { outN++; num[e]++; if (Math.abs(s - z) < .08 * P && s > .85 * P) same[e]++; if (s < .86 * P) { outD++; far[e]++; } else if (Math.abs(s - z) > Math.max(5 + this.noise, .055 * P)) { outD += .8; far[e]++; } } }
     }
-    if (outN && (outD / outN < 0.5 || Math.min(...far) < 5)) return false; // chaque bord doit exister
+    if (outN && (outD / outN < 0.5 || (this.partial ? far.some((n, e) => V[e] && (n < Math.max(3, num[e] * .5) || same[e] > num[e] * .34)) : Math.min(...far) < 5))) return false; // chaque bord visible doit exister
     this.quality = frac * (outN ? outD / outN : 1);
     if (this.quality < .62) return false;
     // Un index dans un coin, et pas de vide dans le coin opposé (sinon c'est une vitre, un écran, une feuille)
     const duo = (a, b, c, d) => { const p = this.corner(H, a, b), e = this.blank, q = this.corner(H, c, d), f = this.blank; return e || f ? 0 : p > .4 && q > .4 ? 1 : Math.max(p, q) * .75; };
     const n = duo(0, 0, 1, 1), r = this.canMirror ? duo(1, 0, 0, 1) : 0; this.sign = Math.max(n, r);
-    return this.sign > .4;
+    if (this.partial) { // une carte est soit blanche, soit imprimée : peu de tons moyens
+      let md = 0, wh = 0, al = 0; for (let j = 0; j < 18; j++) for (let i = 0; i < 13; i++) { const z = at(.06 + .88 * i / 12, .05 + .9 * j / 17); if (z >= 0) { al++; if (z > .8 * P) wh++; else if (z > .6 * P) md++; } } if (al < 40 || md > al * .24 || wh < al * .3 || this.rough > .016 + .7 * this.noise / P) return false;
+      const sz = Math.hypot(...sub(apply(H, 1, .5), apply(H, 0, .5))), known = this.size && this.frames - this.sizeAt < 900 && Math.abs(Math.log(sz / this.size)) < .2, m = r > n; let up = 0; for (const [a, b] of [[0, 0], [1, 1], [1, 0], [0, 1]]) if (this.corner(H, a, b) > .4) { const z = this.upright(H, a, b); if (z < 0) return false; if ((a !== b) === m && this.corner(H, a, b) > .8) up += z; }
+      const hd = this.hidden(H), sn = this.seen(H), deep = hd >= 0 && hd % 2 === 0 && (sn[1] + sn[3]) / 2 / ASPECT > .82; // assez de carte visible pour être sûr que c'est le petit côté qu'on voit
+      if (!up && !known && !deep) return false; }
+    if (this.sign > .4 || !this.partial) return this.sign > .4;
+    // Morceau sans index visible : du papier net, trois bords francs et de l'encre dedans. À confirmer sur plusieurs images.
+    if (frac < .8 || this.quality < .72 || far.some((n, e) => V[e] && n < num[e] * .72)) return false;
+    let ink = 0, all = 0; for (let j = 0; j < 20; j++) for (let i = 0; i < 14; i++) { const z = at(.08 + .84 * i / 13, .06 + .88 * j / 19); if (z >= 0) { all++; if (z < .6 * P) ink++; } }
+    if (all < 50 || ink < all * .02 || ink > all * .45) return false; this.sign = .3; return this.weak = true;
   }
 
   /* ---------- Détection ---------- */
@@ -653,16 +690,19 @@ class CardTracker {
     // Carte claire sur fond clair : on coupe aux contours plutôt qu'à la luminosité
     for (const b of all ? [9, 15] : odd ? [9] : [15]) this.components(L, top * 0.5, cands, b);
     cands.sort((a, b) => b.score - a.score); cands.length = Math.min(cands.length, 24);
-    if (!near || this.frames % 2) { const z = []; this.byLines(L, z, near); cands.unshift(...z); }
-    let best = null, bs = 0; const seen = [];
+    if (!near || this.frames % 2) { const z = []; this.byLines(L, z, near); if (!near) this.byLines(this.cur[2], z, null, 4); z.sort((a, b) => b.score - a.score); const A = z.filter(c => !c.part).slice(0, 22), B = z.filter(c => c.part).slice(0, 16); cands.unshift(...A, ...B); }
+    let best = null, bs = 0, frail = false; const seen = [];
     for (const c of cands) {
-      if (seen.length > 24) break;
+      if (seen.length > 44) break;
       if (seen.some(q => q.every((p, i) => Math.abs(p[0] - c.q[i][0]) + Math.abs(p[1] - c.q[i][1]) < 3))) continue;
       seen.push(c.q);
       let H = homographyFrom(c.q.map(p => [p[0] * 2 + .5, p[1] * 2 + .5]));
       if (!H.every(Number.isFinite)) continue;
       { const g = this.cur[0], v = []; for (let i = 0; i < 24; i++) { const t = .1 + .8 * (i % 6) / 5, [a, b] = [[t, .022], [t, .978], [.03, t], [.97, t]][(i / 6) | 0], p = apply(H, a, b), z = this.sample(g, p[0], p[1]); if (z >= 0) v.push(z); } if (v.length < 10) continue; v.sort((a, b) => a - b); this.paper = v[(v.length * .7) | 0]; if (this.paper < 40) continue; } // blanc de cette carte, même à contre-jour
-      for (const r of [8, 4, 3]) { const e = this.edges(H, r); if (e.good < 3) break; H = solveH(e.cons.concat(this.prior(H, 0.01)), H, 1.2) || H; }
+      const hid = this.hidden(H); if (hid >= 0) H = this.complete(H, hid);
+      for (const r of [8, 4, 3]) { const e = this.edges(H, r); if (e.good < (hid >= 0 ? 2 : 3)) break; H = solveH(e.cons.concat(this.prior(H, hid >= 0 ? .03 : 0.01)), H, 1.2) || H; if (hid >= 0) H = this.complete(H, hid); }
+      if (hid >= 0 && H.every(Number.isFinite)) { const e = this.edges(H, 3), n = e.good > 1 && solveH(e.cons.concat(this.prior(H, .08)), H, 1); if (n) H = n; }
+      if (!H.every(Number.isFinite)) continue;
       if (!this.metric(H, 0.23) || !this.looksLikeCard(H, true)) continue;
       let s = this.grade(H);
       if (!s) continue;
@@ -672,8 +712,9 @@ class CardTracker {
         s /= 1 + this.quadDist(H, near) / 60;
         if (this.sig && !this.sameCard(H)) s *= .3;
       }
-      if (s > bs) { bs = s; best = H; }
+      if (s > bs) { bs = s; best = H; frail = this.weak; }
     }
+    this.frail = frail;
     return best;
   }
 
@@ -682,16 +723,21 @@ class CardTracker {
     if (!this.metric(H, .3) || this.fit < .28) return 0;
     const fit = .1 + .9 * this.fit;
     if (!this.looksLikeCard(H, true)) return 0;
-    const q = this.quality, e = this.edges(H, 3), sup = e.n / (4 * SIDE_N), c = cornersOf(H);
-    if (e.good < 3 || sup < 0.35) return 0;
-    return fit * sup * q * q * (.5 + .5 * this.sign) * Math.sqrt(Math.hypot(c[2][0] - c[0][0], c[2][1] - c[0][1]) * Math.hypot(c[3][0] - c[1][0], c[3][1] - c[1][1]));
+    const q = this.quality, part = this.partial, sg = this.sign, vs = part ? this.seen(H).reduce((a, b) => a + b, 0) : 4, e = this.edges(H, 3), sup = e.n / (vs * SIDE_N), c = cornersOf(H);
+    if (e.good < (part ? 2 : 3) || sup < (part ? .5 : 0.35)) return 0;
+    return (part ? .6 : 1) * fit * sup * q * q * (.5 + .5 * this.sign) * Math.sqrt(Math.hypot(c[2][0] - c[0][0], c[2][1] - c[0][1]) * Math.hypot(c[3][0] - c[1][0], c[3][1] - c[1][1]));
   }
 
   // Cherche un cadre par ses 4 bords, sans se soucier de ce qui est plus clair ou plus sombre
-  byLines(L, out, near) {
+  byLines(L, out, near, sc = 2) {
     const { w, h, d } = L, wins = []; const sz = Math.round(h * .36), nx = 3, ny = 5;
     if (near) { const c = cornersOf(near), x = (c[0][0] + c[2][0]) / 4, y = (c[0][1] + c[2][1]) / 4; wins.push([x - sz / 2, y - sz / 2, sz]); }
-    else for (let k = 0; k < 4; k++) { const i = this.win = ((this.win || 0) + 7) % (nx * ny); wins.push([(i % nx) * (w - sz) / (nx - 1), ((i / nx) | 0) * (h - sz) / (ny - 1), sz]); }
+    else if (sc === 4) wins.push([0, 0, Math.max(w, h)]);
+    else {
+      const A = this.cur[2], B = this.prev[2], mv = []; for (let i = 0; i < nx * ny; i++) { const X = Math.round((i % nx) * (w - sz) / (nx - 1) / 2), Y = Math.round(((i / nx) | 0) * (h - sz) / (ny - 1) / 2), S = sz >> 1; let m = 0; if (B?.d && this.frames > 1) for (let y = Y; y < Math.min(A.h, Y + S); y += 3) for (let x = X; x < Math.min(A.w, X + S); x += 3) m += Math.max(0, Math.abs(A.d[y * A.w + x] - B.d[y * A.w + x]) - 6 - this.noise); mv.push([m, i]); }
+      mv.sort((a, b) => b[0] - a[0]); const go = mv.slice(0, 3).filter(e => e[0] > 60).map(e => e[1]); while (go.length < 4) { this.win = ((this.win || 0) + 7) % (nx * ny); if (!go.includes(this.win)) go.push(this.win); }
+      for (const i of go) wins.push([(i % nx) * (w - sz) / (nx - 1), ((i / nx) | 0) * (h - sz) / (ny - 1), sz]);
+    }
     const co = this._c1 || (this._c1 = Array.from({ length: 90 }, (_, i) => [Math.cos(i * Math.PI / 90), Math.sin(i * Math.PI / 90)])), NA = 90;
     for (const [X, Y, S] of wins) {
       const x0 = Math.max(2, X | 0), y0 = Math.max(2, Y | 0), x1 = Math.min(w - 2, x0 + S), y1 = Math.min(h - 2, y0 + S), D = Math.ceil(S * 1.45), NR = 2 * D + 3, ac = new Float32Array(NA * NR), lines = [], T = 3 + this.noise * .8;
@@ -704,14 +750,14 @@ class CardTracker {
       }
       const pr = [], meet = (p, q) => { const D = p[0] * q[1] - p[1] * q[0]; return [(p[2] * q[1] - p[1] * q[2]) / D, (p[0] * q[2] - p[2] * q[0]) / D]; };
       for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) { let g = Math.abs(lines[i][3] - lines[j][3]), f = g > 45; if (f) g = 90 - g; const s = Math.abs(lines[i][2] - (f ? -lines[j][2] : lines[j][2])); if (g < 10 && s > 18) pr.push([lines[i], lines[j]]); }
-      const side = (l, a, b) => { let s = 0; for (let i = 0; i < 16; i++) { const t = .1 + .8 * i / 15, x = Math.round(a[0] + (b[0] - a[0]) * t), y = Math.round(a[1] + (b[1] - a[1]) * t); let m = 0; for (let e = -1; e < 2; e++) { const X = Math.round(x + l[0] * e), Y = Math.round(y + l[1] * e); if (X > 1 && Y > 1 && X < w - 2 && Y < h - 2) m = Math.max(m, Math.abs(gx(X, Y) * l[0] + gy(X, Y) * l[1]) / 8); } s += Math.min(1, m / (T + 2)); } return s / 16; }, top = [];
+      const side = (l, a, b) => { let s = 0, n = 0; for (let i = 0; i < 16; i++) { const t = .1 + .8 * i / 15, x = Math.round(a[0] + (b[0] - a[0]) * t), y = Math.round(a[1] + (b[1] - a[1]) * t); if (x < 2 || y < 2 || x > w - 3 || y > h - 3) continue; n++; let m = 0; for (let e = -1; e < 2; e++) { const X = Math.round(x + l[0] * e), Y = Math.round(y + l[1] * e); if (X > 1 && Y > 1 && X < w - 2 && Y < h - 2) m = Math.max(m, Math.abs(gx(X, Y) * l[0] + gy(X, Y) * l[1]) / 8); } s += Math.min(1, m / (T + 2)); } return n < 4 ? 0 : s / n; }, top = [];
       for (let i = 0; i < pr.length; i++) for (let j = i + 1; j < pr.length; j++) {
         const [a, c] = pr[i], [b, e] = pr[j]; let g = Math.abs(a[3] - b[3]); if (g > 45) g = 90 - g; if (g < 28) continue;
         let q = [meet(a, b), meet(a, e), meet(c, e), meet(c, b)], ln = [a, e, c, b], A = 0; if (q.some(p => !(p[0] > x0 - 12 && p[1] > y0 - 12 && p[0] < x1 + 12 && p[1] < y1 + 12))) continue;
         for (let i = 0; i < 4; i++) { const u = q[i], v = q[(i + 1) % 4]; A += (u[0] * v[1] - v[0] * u[1]) / 2; } if (A < 0) { q = [q[1], q[0], q[3], q[2]]; ln = [a, b, c, e]; A = -A; } if (A < 420) continue;
         const l0 = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) + Math.hypot(q[2][0] - q[3][0], q[2][1] - q[3][1]), l1 = Math.hypot(q[2][0] - q[1][0], q[2][1] - q[1][1]) + Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]), R = Math.min(l0, l1) / Math.max(l0, l1); if (R < .4) continue;
         const v = q.map((p, k) => side(ln[k], p, q[(k + 1) % 4])), lo = Math.min(...v); if (lo < .22) continue; const sc = (v[0] + v[1] + v[2] + v[3]) / 4 * (.4 + .6 * lo) * Math.sqrt(Math.sqrt(A));
-        for (const k of [0, 1]) { let o = [q[k], q[k + 1], q[(k + 2) % 4], q[(k + 3) % 4]]; if (o[0][1] + o[1][1] > o[2][1] + o[3][1]) o = [o[2], o[3], o[0], o[1]]; const H = homographyFrom(o.map(p => [p[0] * 2, p[1] * 2])); if (H.every(Number.isFinite) && this.metric(H, .33)) top.push({ q: o, area: A, score: sc * (.3 + .7 * this.fit) }); }
+        for (const k of [0, 1]) { let o = [q[k], q[k + 1], q[(k + 2) % 4], q[(k + 3) % 4]]; if (o[0][1] + o[1][1] > o[2][1] + o[3][1]) o = [o[2], o[3], o[0], o[1]]; const H = homographyFrom(o.map(p => [p[0] * sc, p[1] * sc])); if (H.every(Number.isFinite) && this.metric(H, .33)) top.push({ q: o, area: A, score: sc * (.3 + .7 * this.fit) }); }
       }
       // Un bord caché ou invisible : on le déduit des trois autres et des proportions de la carte
       for (const [a, c] of pr) for (const b of lines) {
@@ -720,14 +766,14 @@ class CardTracker {
         const sb = side(b, p, q); if (sb < .45) continue;
         for (const ra of [1 / ASPECT, ASPECT]) for (const sg of [1, -1]) {
           const ext = (l, o) => { let x = -l[1], y = l[0]; const nx = p[1] - q[1], ny = q[0] - p[0]; if ((x * nx + y * ny) * sg < 0) { x = -x; y = -y; } return [o[0] + x * m * ra, o[1] + y * m * ra]; }, e = ext(a, p), f = ext(c, q);
-          if (e[0] < x0 - 14 || f[0] < x0 - 14 || e[1] < y0 - 14 || f[1] < y0 - 14 || e[0] > x1 + 14 || f[0] > x1 + 14 || e[1] > y1 + 14 || f[1] > y1 + 14) continue;
+          const over = (p, m) => p[0] < x0 - m || p[1] < y0 - m || p[0] > x1 + m || p[1] > y1 + m, gone = p => p[0] < 0 || p[1] < 0 || p[0] > w || p[1] > h, part = gone(e) || gone(f); if ((over(e, 14) && !gone(e)) || (over(f, 14) && !gone(f))) continue;
           const s1 = side(a, p, e); if (s1 < .4) continue; const s2 = side(c, q, f); if (s2 < .4) continue;
-          for (const z of [1, .9]) { const at = (o, t) => [o[0] + (t[0] - o[0]) * z, o[1] + (t[1] - o[1]) * z]; let Q = [p, q, at(q, f), at(p, e)], A = 0; for (let i = 0; i < 4; i++) { const u = Q[i], v = Q[(i + 1) % 4]; A += (u[0] * v[1] - v[0] * u[1]) / 2; } if (A < 0) { Q = [Q[1], Q[0], Q[3], Q[2]]; A = -A; } if (A < 420) continue;
+          for (const z of part ? [1] : [1, .9]) { const at = (o, t) => [o[0] + (t[0] - o[0]) * z, o[1] + (t[1] - o[1]) * z]; let Q = [p, q, at(q, f), at(p, e)], A = 0; for (let i = 0; i < 4; i++) { const u = Q[i], v = Q[(i + 1) % 4]; A += (u[0] * v[1] - v[0] * u[1]) / 2; } if (A < 0) { Q = [Q[1], Q[0], Q[3], Q[2]]; A = -A; } if (A < 420) continue;
             if (ra < 1) Q = [Q[1], Q[2], Q[3], Q[0]]; if (Q[0][1] + Q[1][1] > Q[2][1] + Q[3][1]) Q = [Q[2], Q[3], Q[0], Q[1]];
-            const H = homographyFrom(Q.map(p => [p[0] * 2, p[1] * 2])); if (H.every(Number.isFinite) && this.metric(H, .33)) top.push({ q: Q, area: A, score: (sb + s1 + s2) / 3 * .78 * Math.sqrt(Math.sqrt(A)) * (.3 + .7 * this.fit) }); }
+            const H = homographyFrom(Q.map(p => [p[0] * sc, p[1] * sc])); if (H.every(Number.isFinite) && this.metric(H, .33)) top.push({ q: Q, area: A, part, score: (sb + s1 + s2) / 3 * .78 * Math.sqrt(part ? m : Math.sqrt(A)) * (.3 + .7 * this.fit) }); }
         }
       }
-      top.sort((a, b) => b.score - a.score); const o = []; for (const t of top) { if (o.length > 8) break; if (!o.some(c => c.q.every((p, i) => Math.abs(p[0] - t.q[i][0]) + Math.abs(p[1] - t.q[i][1]) < 4))) o.push(t); } out.push(...o);
+      top.sort((a, b) => b.score - a.score); const o = []; if (sc === 4) for (const t of top) { t.q = t.q.map(p => [p[0] * 2 + .5, p[1] * 2 + .5]); t.score *= 1.4; } let np = 0; for (const t of top) { if (o.length > 15) break; if (t.part ? np > 7 : o.length - np > 8) continue; if (!o.some(c => c.q.every((p, i) => Math.abs(p[0] - t.q[i][0]) + Math.abs(p[1] - t.q[i][1]) < (t.part ? 9 : 4)))) { o.push(t); if (t.part) np++; } } out.push(...o);
     }
   }
 
@@ -837,7 +883,7 @@ class CardTracker {
   edges(H, r) {
     const g = this.cur[0], P = this.paper, cons = [], prof = new Float32Array(2 * r + 13), wide = this.speed > 14 && r > 3;
     const wu = Math.hypot(...sub(apply(H, 1, .5), apply(H, 0, .5))), inw = Math.max(1.5, Math.min(r, wu * 0.05));
-    let good = 0, n = 0; const widths = [];
+    let good = 0, n = 0; const widths = [], sides = [0, 0, 0, 0];
     for (let s = 0; s < 4; s++) {
       const ks = [], a = UNIT[s], b = UNIT[(s + 1) % 4];
       const ou = s === 1 ? 1 : s === 3 ? -1 : 0, ov = s === 2 ? 1 : s === 0 ? -1 : 0;
@@ -875,12 +921,12 @@ class CardTracker {
       if (!best) continue;
       const inl = ks.filter(e => Math.abs(e[1] - best[0] - best[1] * e[0]) < 1.1);
       if (inl.length < 5) continue;
-      good++; n += inl.length;
+      good++; n += inl.length; sides[s] = inl.length;
       if (wd.length > 3) { wd.sort((x, y) => x - y); widths.push(wd[wd.length >> 1]); }
       for (const [, k, u, v, p] of inl) cons.push([u, v, nx, ny, nx * p[0] + ny * p[1] + k, 1]);
     }
     if (widths.length) this._edgeW = Math.min(...widths);
-    return { cons, good, n };
+    return { cons, good, n, sides };
   }
 
   prior(H, w) {
@@ -924,8 +970,8 @@ class CardTracker {
       }
       if (al && al.used > .5 && al.conf < .35) return null; // ce n'est plus notre carte
     }
-    if (!(e.good >= 3 || (e.good >= 1 && strong) || (strong && inl.length > 18))) return null;
-    if (!strong && e.n < SIDE_N) return null;
+    const cut = this.hid >= 0 || this.hidden(H) >= 0; if (!(e.good >= (cut ? 2 : 3) || (e.good >= 1 && strong) || (strong && inl.length > 18))) return null;
+    if (!strong && e.n < SIDE_N * (cut ? .7 : 1)) return null;
     if (!this.metric(H, 0.5) || !this.looksLikeCard(H, false)) return null;
     if (this._edgeW) this.blur += (Math.min(8, this._edgeW) - this.blur) * .3;
     return H;
@@ -1558,7 +1604,7 @@ function frame() {
     $('meter').style.width = snapper ? Math.max(0, Math.min(100, (Math.log10(snapper.level + 1e-9) + 7) * 20)) + '%' : '0';
     $('info').textContent = `${vw}×${vh}, ${fps.toFixed(0)} images/s, calcul ${ms.toFixed(0)} ms, ${last.found ? 'carte suivie' : 'pas de carte'}`;
   }
-  slow = ms > 26 ? slow + 1 : 0; if (slow > 60 && long > 500) { long = long > 700 ? 640 : 480; slow = 0; ms = 0; }
+  slow = ms > 26 && last.found ? slow + 1 : 0; if (slow > 60 && long > 500) { long = long > 700 ? 640 : 480; slow = 0; ms = 0; }
 }
 
 /* ---------- Prise de vue ---------- */
@@ -1710,6 +1756,7 @@ $('scanHome').onclick = () => { $('scan').click(); backHome = true; };
 $('scan').onclick = async () => { backHome = false; $('sheet').hidden = $('shade').hidden = true; if (!stream) { tours?.hide(); await start(); if (!stream) return; } scanMode(true); };
 $('scanCancel').onclick = () => { scanMode(false); tours?.dropScan(); };
 function scanTick() {
+  if (last.found && tracker.hidden(last.H) >= 0) { if ($('hint').textContent !== 'Montre la carte en entier.') hint('Montre la carte en entier.', 0); $('scanOk').disabled = true; return; }
   let t = 'Pose la carte à plat sur une table sombre, sans doigts dessus.', ok = false;
   if (last.found && !last.coasting) {
     const c = cornersOf(last.H), w = Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]);
@@ -2211,9 +2258,9 @@ layout();
 // Menu des tours au lancement
 const outils = { $, cfg, keep, cardUrl, hiddenUrl, useCard, shots, home, tall, camOff, awake, start, openHome, openSheet, showTab, openGal, View, CardTracker, cornersOf, homographyFrom, buildMosaic, RANKS, G, run, pos: () => pos, openCrop, scan: async c => { const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .93)), k = await store.add(b); await useCard(k); },
   get view() { return view; }, get tracker() { return tracker; }, get last() { return last; }, get mosa() { return mosa; } };
-try { tours = (await import('./tours.js?v=2f9188a2')).init(outils); await tours.ready; tours.show(true); } catch (e) { console.error(e); start(); }
+try { tours = (await import('./tours.js?v=24661e50')).init(outils); await tours.ready; tours.show(true); } catch (e) { console.error(e); start(); }
 // Mise à jour : si une version plus récente est en ligne, la charger dès qu'on est sur le menu
-const VERSION = '2f9188a2';
+const VERSION = '24661e50';
 async function majour() {
   try {
     const r = await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }), v = (await r.text()).trim(); if (!r.ok || !/^\w{4,16}$/.test(v) || v === VERSION || sessionStorage.getItem('maj') === v) return;
