@@ -160,6 +160,7 @@ html.tall,html.tall body{height:var(--H)}html.tall #cam,html.tall #start{display
 .shots p{display:flex;margin:4px 0 0;justify-content:space-between}.shots button{width:36px;height:36px;border-radius:9px;background:#39393d}.shots button:disabled{opacity:.35}
 #homeGo{background:var(--y);color:#000;font-weight:600}#homeGo:disabled{background:#39393d;color:#aeaeb2}
 </style>
+<link rel="stylesheet" href="tours.css?v=737b7b75">
 </head>
 <body>
 <video id="video" playsinline muted autoplay aria-hidden="true"></video>
@@ -194,11 +195,11 @@ html.tall,html.tall body{height:var(--H)}html.tall #cam,html.tall #start{display
   </footer>
 </main>
 
-<section id="start"><button id="go"><span id="startMsg">Touche l'écran pour ouvrir l'appareil photo</span></button></section>
+<section id="start"><button id="go"><span id="startMsg">Touche l'écran pour ouvrir l'appareil photo</span></button><button id="startBack" style="position:absolute;left:14px;top:calc(max(var(--t),10px) + 4px);height:44px;padding:0 8px;color:var(--y);font-weight:600">Tous les tours</button></section>
 <div id="shade" hidden></div>
 
 <section id="sheet" class="sheet" aria-label="Réglages" hidden>
-  <div class="grab"><button id="close">OK</button></div>
+  <div class="grab"><button id="allTours" style="margin-right:auto">Tous les tours</button><button id="close">OK</button></div>
   <div class="tabs" id="tabs" role="tablist"><button data-t="carte" class="on">Carte</button><button data-t="anim">Animation</button><button data-t="grat">Gratter</button><button data-t="gal">Galerie</button><button data-t="reg">Réglages</button></div>
   <div class="scroll">
     <div data-tab="carte">
@@ -238,7 +239,6 @@ html.tall,html.tall body{height:var(--H)}html.tall #cam,html.tall #start{display
     <p class="note" id="shotMsg" role="status"></p>
     <div class="line-item"><span>Apparition seule après</span><div class="seg" id="auto"><button data-v="0">Non</button><button data-v="3">3 s</button><button data-v="5">5 s</button><button data-v="10">10 s</button></div></div>
     <label class="line-item"><span>Taille de la carte</span><input type="range" id="csize" min="0.6" max="1.1" step="0.01"></label>
-    <div class="line-item"><span>Au lancement</span><div class="seg" id="launch"><button data-v="cam">Appareil photo</button><button data-v="home">Accueil</button></div></div>
     <p class="note">Appui long : la carte grise apparaît. Gratte, puis fais glisser la carte hors de l'écran. Deux doigts posés une seconde : retour aux réglages. L'apparition seule compte depuis ton dernier toucher.</p>
     </div>
     <div data-tab="gal" hidden>
@@ -1421,6 +1421,7 @@ const store = {
 const cardUrl = k => k.startsWith('scan-') ? store.mem.get(k) : window.CARDS?.[k] || `cards/${k}.webp`;
 
 /* ---------- État ---------- */
+let tours = null; // menu et tours ajoutés (tours.js)
 let view, tracker, stream = null, audio = null, snapper = null;
 let last = { found: false }, fake = cfg.first === 'fake', deadline = 0, scanning = false, long = 853;
 let mode = 'video', recorder = null, recStart = 0, take = null, ms = 0, fps = 0, lastT = 0, slow = 0, hintTimer = 0;
@@ -1430,7 +1431,7 @@ const saver = window.claude?.use ? window.claude.use('downloads').catch(() => nu
 function hint(t, d = 2600) { $('hint').textContent = t; clearTimeout(hintTimer); if (t && d) hintTimer = setTimeout(() => $('hint').textContent = '', d); }
 let morph = 0, morphT = 0; // 0 = fausse carte, 1 = vraie carte
 function arm() { fake = cfg.first === 'fake'; deadline = 0; morph = fake ? 0 : 1; }
-function toggle() { if (scanning) return; fake = !fake; deadline = 0; }
+function toggle() { if (scanning || tours?.tapCam()) return; fake = !fake; deadline = 0; }
 
 /* ---------- Caméra ---------- */
 async function openCamera(withAudio) {
@@ -1544,6 +1545,7 @@ function frame() {
   last = tracker.process(view.grab(video));
   const show = fake && !scanning, goal = fake ? 0 : 1, dm = Math.min(.1, (t0 - morphT) / 1000) / Math.max(.05, cfg.fxT); morphT = t0;
   morph = cfg.fx === 'net' ? goal : goal > morph ? Math.min(1, morph + dm) : Math.max(0, morph - dm);
+  const tv = tours?.frame(last, Math.min(.05, (t0 - (frame.p || t0)) / 1000)); frame.p = t0; if (tv === true || tv === false) { morph = tv ? 0 : 1; deadline = 0; }
   view.fx = FX.indexOf(cfg.fx); view.morph = morph * morph * (3 - 2 * morph);
   view.draw(tracker, last, morph < 1 && !scanning); window.__carte.hook?.();
   const t1 = performance.now(); ms += (t1 - t0 - ms) * .06; if (lastT) fps += (1000 / Math.max(1, t0 - lastT) - fps) * .06; lastT = t0;
@@ -1684,7 +1686,8 @@ $('del').onclick = async () => { await store.del(cfg.card); await useCard('Ha');
 function showTab(t) { document.querySelectorAll('[data-tab]').forEach(d => d.hidden = d.dataset.tab !== t); [...$('tabs').children].forEach(b => b.classList.toggle('on', b.dataset.t === t)); document.querySelector('#sheet .scroll').scrollTop = 0; }
 [...$('tabs').children].forEach(b => b.onclick = () => showTab(b.dataset.t));
 function openSheet() { picker(); $('sheet').hidden = $('shade').hidden = false; }
-function closeSheet() { $('sheet').hidden = $('shade').hidden = true; arm(); }
+function closeSheet() { $('sheet').hidden = $('shade').hidden = true; arm(); tours?.repaint(); }
+$('allTours').onclick = $('startBack').onclick = () => tours?.show();
 $('open').onclick = openSheet; $('close').onclick = $('shade').onclick = closeSheet;
 
 function seg(id, key, num) {
@@ -1692,7 +1695,7 @@ function seg(id, key, num) {
   all.forEach(b => b.onclick = () => { cfg[key] = num ? +b.dataset.v : b.dataset.v; keep(); paint(); if (key === 'skin') layout(); }); paint();
 }
 seg('fx', 'fx'); { const t = () => $('fxOut').textContent = cfg.fxT.toFixed(1).replace('.', ',') + ' s'; $('fxT').value = cfg.fxT; t(); $('fxT').oninput = () => { cfg.fxT = +$('fxT').value; t(); keep(); }; }
-$('fxTry').onclick = () => { closeSheet(); fake = true; morph = 0; if (!last.found) hint('Montre une carte à la caméra.'); let n = 0; const go = () => { if (!$('sheet').hidden || n++ > 60) return; if (last.found) setTimeout(() => { if (fake && $('sheet').hidden) toggle(); }, 700); else setTimeout(go, 100); }; go(); };
+$('fxTry').onclick = async () => { closeSheet(); if (!stream) { tours?.hide(); await start(); } fake = true; morph = 0; if (!last.found) hint('Montre une carte à la caméra.'); let n = 0; const go = () => { if (!$('sheet').hidden || n++ > 60) return; if (last.found) setTimeout(() => { if (fake && $('sheet').hidden) toggle(); }, 700); else setTimeout(go, 100); }; go(); };
 seg('timer', 'timer', true); seg('first', 'first'); seg('skin', 'skin');
 $('turn').onclick = () => { cfg.turn = ((view?.turn || 0) + 1) % 4; keep(); };
 $('snap').checked = cfg.snap; $('snapOpts').hidden = !cfg.snap;
@@ -1703,8 +1706,8 @@ $('sens').value = cfg.sens; $('sens').oninput = () => { cfg.sens = +$('sens').va
 const scanMode = on => { scanning = on; $('scanBar').hidden = !on; cam.classList.toggle('scanning', on); hint(''); };
 let backHome = false;
 $('scanHome').onclick = () => { $('scan').click(); backHome = true; };
-$('scan').onclick = () => { backHome = false; $('sheet').hidden = $('shade').hidden = true; scanMode(true); };
-$('scanCancel').onclick = () => scanMode(false);
+$('scan').onclick = async () => { backHome = false; $('sheet').hidden = $('shade').hidden = true; if (!stream) { tours?.hide(); await start(); if (!stream) return; } scanMode(true); };
+$('scanCancel').onclick = () => { scanMode(false); tours?.dropScan(); };
 function scanTick() {
   let t = 'Pose la carte à plat sur une table sombre, sans doigts dessus.', ok = false;
   if (last.found && !last.coasting) {
@@ -1715,7 +1718,7 @@ function scanTick() {
 }
 $('scanOk').onclick = () => {
   const c = view.flatten(tracker, last);
-  c.toBlob(async b => { const k = await store.add(b); await useCard(k); tab = 'mine'; scanMode(false); openSheet(); if (backHome) showTab('grat'); }, 'image/jpeg', .93);
+  c.toBlob(async b => { const k = await store.add(b); await useCard(k); tab = 'mine'; scanMode(false); if (tours?.scanned()) return; openSheet(); if (backHome) showTab('grat'); }, 'image/jpeg', .93);
 };
 
 /* ---------- Écran d'accueil : captures, ticket à gratter, carte qui sort ---------- */
@@ -1836,28 +1839,31 @@ function drawPages() { // à l'arrêt : la capture telle quelle. En mouvement : 
     a.style.visibility = (still ? me && whole : Math.abs(d) < 1) ? '' : 'hidden'; a.style.transform = `translate3d(${d * 100}%,0,0)`; });
 }
 
-async function openHome() {
-  if (!shots.list.length || home.on || busy) return; $('shotMsg').textContent = 'Préparation…'; await new Promise(r => setTimeout(r, 30));
-  try { await buildHome(); } catch { $('shotMsg').textContent = "Une des captures est illisible. Retire-la et réessaie."; return; }
-  $('shotMsg').textContent = '';
-  camOff(); tall(true, home.built.color); awake();
-  Object.assign(home, { on: true, x: 0, v: 0, to: 0, auto: 0, played: false }); clearTicket(); $('home').hidden = false; home.placing = false; $('place').hidden = true; drawPages();
+async function openHome(mode = 'gratter') {
+  if (home.on || busy || home.wait) return; home.wait = true; $('shotMsg').textContent = 'Préparation…'; tall(false); await new Promise(r => setTimeout(r, 30));
+  if (!shots.list.length && !home.built) { // pas encore de captures : fond neutre
+    const c = document.createElement('canvas'), x = (c.width = innerWidth * 2, c.height = home.h * 2, c.getContext('2d')), g = x.createLinearGradient(0, 0, c.width * .5, c.height); g.addColorStop(0, '#20344f'); g.addColorStop(.55, '#4a5d7d'); g.addColorStop(1, '#c08f7a'); x.fillStyle = g; x.fillRect(0, 0, c.width, c.height); shots.urls = [c.toDataURL('image/png')];
+  }
+  try { await buildHome(); } catch { home.wait = false; $('shotMsg').textContent = "Une des captures est illisible. Retire-la et réessaie."; tours?.show(); openSheet(); showTab('grat'); return; }
+  $('shotMsg').textContent = ''; home.wait = false; home.mode = mode;
+  camOff(); tours?.hide(); tall(true, home.built.color); awake();
+  Object.assign(home, { on: true, x: 0, v: 0, to: 0, auto: 0, played: false }); clearTicket(); $('home').hidden = false; home.placing = false; $('place').hidden = true; tours?.H.opened(); drawPages();
 }
 function closeHome() {
-  home.on = false; clearTimeout(home.hold); clearTimeout(home.auto); cancelAnimationFrame(home.raf); home.raf = 0; fingers.clear(); act = null; clearTicket(); $('home').hidden = true; tall(false); openSheet(); start();
+  home.on = false; clearTimeout(home.hold); clearTimeout(home.auto); cancelAnimationFrame(home.raf); home.raf = 0; fingers.clear(); act = null; clearTicket(); $('home').hidden = true; tall(false); if (tours) tours.show(); else start();
 }
-$('homeGo').onclick = openHome;
+$('homeGo').onclick = () => openHome('gratter');
 
 /* Ticket */
 const slip = $('slip'), foil = $('foil'), crumbs = $('crumbs'); let bits = [], cells = null, pos = { x: 0, y: 0 }, goal = null;
 const place = () => slip.style.transform = `translate(-50%,-50%) translate3d(${pos.x}px,${pos.y}px,0)`;
-function clearTicket() { home.step = 'idle'; slip.hidden = true; bits = []; goal = null; const c = crumbs.getContext('2d'); c.clearRect(0, 0, crumbs.width, crumbs.height); }
+function clearTicket() { tours?.H.clear(); home.step = 'idle'; slip.hidden = true; bits = []; goal = null; const c = crumbs.getContext('2d'); c.clearRect(0, 0, crumbs.width, crumbs.height); }
 async function showTicket() {
   if (home.step !== 'idle') return; home.step = 'wait'; home.played = true; clearTimeout(home.auto);
   const im = slip.querySelector('img'); im.src = hiddenUrl(); try { await im.decode(); } catch {}
   if (!home.on) return;
   // Vraie largeur d'une carte (63 mm) sur un iPhone : environ 6 points par millimètre
-  const w = innerWidth, h = home.h, cw = Math.round((isPay() ? 53.98 : 63) * (devicePixelRatio > 2.5 ? 6.04 : 6.42) * cfg.csize), ch = Math.round(cw * (isPay() ? 85.6 / 53.98 : 1.4)), grey = cfg[greyKey()], st = $('home').style; st.setProperty('--cw', cw + 'px'); st.setProperty('--ch', ch + 'px'); slip.style.borderRadius = isPay() ? cw * .064 + 'px' : '';
+  const w = innerWidth, h = home.h, cw = Math.round((isPay() ? 53.98 : 63) * (devicePixelRatio > 2.5 ? 6.04 : 6.42) * cfg.csize), ch = Math.round(cw * (isPay() ? 85.6 / 53.98 : 1.4)), grey = home.mode === 'gratter' && cfg[greyKey()], st = $('home').style; st.setProperty('--cw', cw + 'px'); st.setProperty('--ch', ch + 'px'); slip.style.borderRadius = isPay() ? cw * .064 + 'px' : '';
   const r = Math.min(3, devicePixelRatio || 1); foil.width = cw * r; foil.height = ch * r; const x = foil.getContext('2d'); x.scale(r, r); paintFoil(x, cw, ch); foil.style.opacity = 1; foil.hidden = !grey;
   crumbs.width = w * r; crumbs.height = h * r; crumbs.getContext('2d').scale(r, r);
   cells = new Uint8Array(20 * 28); pos = { x: 0, y: 0, cw, ch };
@@ -1894,7 +1900,7 @@ function tickHome(t) {
   if (act?.kind !== 'page' && (Math.abs(home.x - home.to) > .0004 || Math.abs(home.v) > .004)) { // ressort sans rebond
     const k = 15, e = home.x - home.to, c = home.v + k * e, z = Math.exp(-k * dt); home.x = home.to + (e + c * dt) * z; home.v = (home.v - k * c * dt) * z; more = true;
   } else if (act?.kind !== 'page') { home.x = home.to; home.v = 0; }
-  drawPages();
+  drawPages(); if (tours?.H.tick(dt)) more = true;
   if (home.step === 'gone') {
     pos.x += pos.vx * dt; pos.y += pos.vy * dt; place(); more = true; const w = pos.cw, h = pos.ch;
     if (Math.abs(pos.x) > (innerWidth + w) / 2 + 40 || Math.abs(pos.y) > (home.h + h) / 2 + 40) clearTicket();
@@ -1911,24 +1917,28 @@ function tickHome(t) {
 }
 
 /* Doigts */
-const fingers = new Map(); let act = null; const H0 = $('home');
+const fingers = new Map(), f0 = {}; let act = null; const H0 = $('home');
 H0.addEventListener('pointerdown', e => {
   e.preventDefault(); fingers.set(e.pointerId, 1); try { H0.setPointerCapture(e.pointerId); } catch {}
-  clearTimeout(home.hold); clearTimeout(home.auto);
-  if (fingers.size > 1) { if (act?.kind === 'card') { goal = { x: 0, y: 0 }; } act = null; run(); if (fingers.size === 2) home.hold = setTimeout(closeHome, 900); return; }
+  if (fingers.size > 1 && tours?.H.busy()) return;
+  clearTimeout(home.hold); clearTimeout(home.auto); f0[e.pointerId] = [e.clientX, e.clientY];
+  if (fingers.size > 1) { tours?.H.cancel(act); if (act?.kind === 'card') { goal = { x: 0, y: 0 }; } act = null; run(); if (fingers.size === 2) home.hold = setTimeout(closeHome, 900); return; }
   const a = act = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), vx: 0, vy: 0, kind: '' };
+  if (!home.placing && tours?.H.down(a, e)) return;
   const b = slip.getBoundingClientRect(), hit = e.clientX > b.left && e.clientX < b.right && e.clientY > b.top && e.clientY < b.bottom;
   if (home.step === 'idle') { a.kind = Math.abs(home.x - home.to) > .02 ? 'page' : 'touch'; a.from = home.x; if (a.kind === 'touch' && !home.placing) home.hold = setTimeout(() => { if (act === a && a.kind === 'touch') { act = null; showTicket(); } }, 500); }
   else if (home.step === 'scratch') { a.kind = 'scratch'; scratch(e.clientX, e.clientY, e.clientX, e.clientY); }
   else if (home.step === 'card' && hit) { a.kind = 'card'; goal = null; a.px = pos.x; a.py = pos.y; }
 });
 H0.addEventListener('pointermove', e => {
+  if (fingers.size > 1 && f0[e.pointerId] && Math.hypot(e.clientX - f0[e.pointerId][0], e.clientY - f0[e.pointerId][1]) > 22) clearTimeout(home.hold);
   const a = act; if (!a || a.id !== e.pointerId) return;
   const now = performance.now(), dt = Math.max(1, now - a.t), x = e.clientX, y = e.clientY;
   a.vx = a.vx * .4 + (x - a.lx) / dt * .6; a.vy = a.vy * .4 + (y - a.ly) / dt * .6; a.t = now;
   if (a.kind === 'touch' && Math.hypot(x - a.x, y - a.y) > 9) { clearTimeout(home.hold); if (Math.abs(x - a.x) > Math.abs(y - a.y)) { a.kind = 'page'; a.x = x; } else a.kind = 'none'; }
   if (a.kind === 'page') { let p = a.from - (x - a.x) / innerWidth; const m = home.built.length - 1; if (p < 0) p *= .35; if (p > m) p = m + (p - m) * .35; home.x = p; home.v = 0; drawPages(); }
   if (a.kind === 'scratch') scratch(a.lx, a.ly, x, y);
+  tours?.H.move(a, x, y);
   if (a.kind === 'card') { pos.x = a.px + x - a.x; pos.y = a.py + y - a.y; place(); }
   a.lx = x; a.ly = y;
 });
@@ -1937,6 +1947,8 @@ const up = e => {
   if (a && a.id === e.pointerId) {
     act = null; if (performance.now() - a.t > 90) a.vx = a.vy = 0;
     if (a.kind === 'page') { const m = home.built.length - 1, b = Math.round(a.from), v = a.vx; let t = Math.round(home.x); if (Math.abs(v) > .25) t = v < 0 ? Math.floor(home.x) + 1 : Math.ceil(home.x) - 1; home.to = Math.max(0, Math.min(m, Math.max(b - 1, Math.min(b + 1, t)))); home.v = -v * 1000 / innerWidth; }
+    tours?.H.up(a);
+    if (a.kind === 'none' && home.step === 'idle' && home.mode !== 'coin' && !home.placing) tours?.swipe(a.x, e.clientY - a.y);
     if (a.kind === 'touch' && e.type === 'pointerup') tapHome(e.clientX, e.clientY);
     if (a.kind === 'card') {
       const d = Math.hypot(pos.x, pos.y), s = Math.hypot(a.vx, a.vy);
@@ -1946,7 +1958,7 @@ const up = e => {
     }
     run();
   }
-  if (cfg.auto && !home.placing && !G.on && !home.played && home.step === 'idle' && !fingers.size) { clearTimeout(home.auto); home.auto = setTimeout(() => home.on && !G.on && showTicket(), cfg.auto * 1000); }
+  if (cfg.auto && home.mode === 'gratter' && !home.placing && !G.on && !home.played && home.step === 'idle' && !fingers.size) { clearTimeout(home.auto); home.auto = setTimeout(() => home.on && !G.on && showTicket(), cfg.auto * 1000); }
 };
 H0.addEventListener('pointerup', up); H0.addEventListener('pointercancel', up);
 H0.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
@@ -2112,6 +2124,7 @@ function drawG() {
   const x = gcv.getContext('2d'), T = gcv.width / G.c, n = rows(G.c), { R, id, bake, tint, k } = mosa; x.globalAlpha = 1; x.fillStyle = '#000'; x.fillRect(0, 0, gcv.width, gcv.height); x.imageSmoothingQuality = T < BK ? 'medium' : 'low';
   if (T <= 62) x.drawImage(bake, -G.x * T, -G.y * T, GC * T, R * T);
   else { const g = Math.min(1.5 * r, T * .025), y1 = Math.min(R, Math.ceil(G.y + n)), x1 = Math.min(GC, Math.ceil(G.x + G.c)); for (let j = Math.max(0, Math.floor(G.y)); j < y1; j++) for (let i = Math.max(0, Math.floor(G.x)); i < x1; i++) { const m = id[j * GC + i], a = Math.round((i - G.x) * T), b = Math.round((j - G.y) * T); x.drawImage(atlas.c, m % 20 * 160, (m / 20 | 0) * 160, 160, 160, a, b, Math.round((i + 1 - G.x) * T) - a - g, Math.round((j + 1 - G.y) * T) - b - g); } }
+  if (T > 62) tours?.tile(x, T);
   const t = Math.max(0, Math.min(1, Math.log(G.c / 9) / Math.log(GC / 9))); if (t > 0) { x.globalAlpha = t ** 1.4; x.drawImage(tint, -G.x * T, -G.y * T, GC * T, R * T); }
   $('gal').classList.toggle('far', G.c > 38);
   const day = q => new Date(Date.now() - (R * GC - q) * 9e6), a = day(Math.floor(G.y) * GC), b = day(Math.min(R * GC, Math.ceil(G.y + n) * GC)), f = (d, o) => d.toLocaleDateString('fr-FR', o), txt = a.getFullYear() === b.getFullYear() ? f(a, { day: 'numeric', month: 'short' }) + ' – ' + f(b, { day: 'numeric', month: 'short', year: 'numeric' }) : f(a, { month: 'short', year: 'numeric' }) + ' – ' + f(b, { month: 'short', year: 'numeric' });
@@ -2126,12 +2139,12 @@ function tickG(t) {
 }
 async function openGal(from, box) {
   if (G.on || busy || G.wait) return; G.wait = true; if (from === 'set') { $('galMsg').textContent = 'Préparation…'; tall(false); }
-  try { await buildMosaic(); } catch (e) { console.error(e); G.wait = false; $('galMsg').textContent = 'Les photos ne se chargent pas. Vérifie ta connexion et réessaie.'; return; }
-  G.wait = false; $('galMsg').textContent = ''; if (from === 'set') { camOff(); tall(true); awake(); }
+  try { await buildMosaic(); } catch (e) { console.error(e); G.wait = false; $('galMsg').textContent = 'Les photos ne se chargent pas. Vérifie ta connexion et réessaie.'; if (from === 'set' && tours) { tours.show(); openSheet(); showTab('gal'); } return; }
+  await tours?.preGal(); G.wait = false; $('galMsg').textContent = ''; if (from === 'set') { camOff(); tours?.hide(); tall(true); awake(); }
   Object.assign(G, { on: true, c: 3, x: 28, y: 1e6, v: 0, go: null, from }); $('gal').hidden = false; $('gal').className = ''; $('see').hidden = true; clampG(); drawG();
   if (box) { const s = 62 / innerWidth; $('gal').animate([{ transform: `translate(${box[0] - 31}px,${box[1] - 31}px) scale(${s},${62 / home.h})`, borderRadius: '90px', opacity: .2 }, { opacity: 1, offset: .35 }, { transform: 'none', borderRadius: '40px' }], { duration: 380, easing: 'cubic-bezier(.2,.85,.25,1)' }); }
 }
-function closeGal() { G.on = false; gf.clear(); $('gal').hidden = true; if (G.from === 'home') return; tall(false); openSheet(); showTab('gal'); start(); }
+function closeGal() { G.on = false; gf.clear(); $('gal').hidden = true; if (G.from === 'home') return; tall(false); if (tours) tours.show(); else start(); }
 $('galGo').onclick = () => openGal('set');
 
 const gf = new Map(); let ga = null; const GE = $('gal');
@@ -2162,6 +2175,7 @@ GE.addEventListener('pointerup', upG); GE.addEventListener('pointercancel', upG)
 /* Photo ouverte en grand */
 let see = 0, sd = null; const seeIm = document.querySelector('#see .im');
 function openSee(q, side = 0) {
+  if (!side && tours?.openVideo(q)) return;
   if (q < 0 || q >= mosa.id.length) return; see = q; const n = mosa.id[q], img = seeIm.firstChild, d = new Date(Date.now() - (mosa.id.length - q) * 9e6);
   const c = document.createElement('canvas'); c.width = c.height = 160; c.getContext('2d').drawImage(atlas.c, n % 20 * 160, (n / 20 | 0) * 160, 160, 160, 0, 0, 160, 160); img.src = c.toDataURL('image/jpeg'); const big = new Image(); big.src = `photos/${n}.jpg`; big.decode().then(() => { if (see === q) img.src = big.src; }).catch(() => {});
   $('seeDate').textContent = d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }); $('seeHour').textContent = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); $('fav').ariaPressed = 'false'; $('see').hidden = false; $('gal').classList.add('see');
@@ -2179,22 +2193,23 @@ $('iconSet').onclick = async () => { if (!shots.list.length) { $('galMsg').textC
 function tapHome(x, y) {
   const p = Math.round(home.x), top = y / home.h;
   if (home.placing) { cfg.icon = { p: top > home.split ? -1 : p, x: x / innerWidth, y: top }; keep(); home.placing = false; $('place').textContent = "C'est noté. Touche l'icône pour ouvrir la galerie."; setTimeout(() => { $('place').hidden = true; $('place').textContent = PLACE; }, 1800); return; }
+  if (tours?.tap(x, y)) return;
   const i = cfg.icon; if (i && (i.p < 0 || i.p === p) && Math.hypot((i.x * innerWidth) - x, i.y * home.h - y) < 42) openGal('home', [i.x * innerWidth, i.y * home.h]);
 }
 const PLACE = $('place').textContent;
 const hookSeg = () => ['kind', 'mosaic'].forEach(k => $(k).onclick = () => { if (k === 'mosaic' && cfg.mosaic === 'img' && !finalOwn) $('finalFile').click(); paintKind(); });
 
-seg('auto', 'auto', true); seg('kind', 'kind'); seg('mosaic', 'mosaic'); hookSeg(); seg('launch', 'launch'); $('csize').value = cfg.csize; $('csize').oninput = () => { cfg.csize = +$('csize').value; keep(); };
+seg('auto', 'auto', true); seg('kind', 'kind'); seg('mosaic', 'mosaic'); hookSeg(); $('csize').value = cfg.csize; $('csize').oninput = () => { cfg.csize = +$('csize').value; keep(); };
 await shots.load(); paintShots(); try { const a = await shots.tx('readonly', s => s.get('pay')), b = await shots.tx('readonly', s => s.get('final')); if (a) payOwn = ownUrl(a); if (b) finalOwn = ownUrl(b); } catch {}
 
 await store.load();
 if (!cardUrl(cfg.card)) cfg.card = 'Ha';
 layout();
-// Hors de Claude, ou juste après l'autorisation, la caméra s'ouvre toute seule
-let again = false; try { again = sessionStorage.getItem('ouvre') === '1'; } catch {}
-if (cfg.launch === 'home' && shots.list.length) { await openHome(); if (!home.on) start(); }
-else if (!inClaude || again) start();
-window.__carte = { get state() { return { found: last.found, fake, ms, fps, long, zoom, mode }; }, toggle, get tracker() { return tracker; } };
+// Menu des tours au lancement
+const outils = { $, cfg, keep, cardUrl, hiddenUrl, useCard, shots, home, tall, camOff, awake, start, openHome, openSheet, showTab, openGal, View, CardTracker, cornersOf, homographyFrom, buildMosaic, RANKS, G, run, pos: () => pos,
+  get view() { return view; }, get tracker() { return tracker; }, get last() { return last; }, get mosa() { return mosa; } };
+try { tours = (await import('./tours.js?v=737b7b75')).init(outils); await tours.ready; tours.show(true); } catch (e) { console.error(e); start(); }
+window.__carte = { get tours() { return tours; }, get state() { return { found: last.found, fake, ms, fps, long, zoom, mode }; }, toggle, get tracker() { return tracker; } };
 
 </script>
 </body>
