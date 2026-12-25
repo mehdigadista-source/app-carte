@@ -2209,6 +2209,15 @@ layout();
 const outils = { $, cfg, keep, cardUrl, hiddenUrl, useCard, shots, home, tall, camOff, awake, start, openHome, openSheet, showTab, openGal, View, CardTracker, cornersOf, homographyFrom, buildMosaic, RANKS, G, run, pos: () => pos,
   get view() { return view; }, get tracker() { return tracker; }, get last() { return last; }, get mosa() { return mosa; } };
 try { tours = (await import('./tours.js?v=737b7b75')).init(outils); await tours.ready; tours.show(true); } catch (e) { console.error(e); start(); }
+// Mise à jour : si une version plus récente est en ligne, la charger dès qu'on est sur le menu
+const VERSION = '737b7b75';
+async function majour() {
+  try {
+    const r = await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }), v = (await r.text()).trim(); if (!r.ok || !/^\w{4,16}$/.test(v) || v === VERSION || sessionStorage.getItem('maj') === v) return;
+    await (await fetch(location.pathname, { cache: 'reload' })).text(); if ($('menu')?.hidden !== false || !$('sheet').hidden) return; sessionStorage.setItem('maj', v); location.reload();
+  } catch {}
+}
+majour(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') majour(); });
 window.__carte = { get tours() { return tours; }, get state() { return { found: last.found, fake, ms, fps, long, zoom, mode }; }, toggle, get tracker() { return tracker; } };
 
 </script>
