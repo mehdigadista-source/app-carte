@@ -116,17 +116,11 @@ input[role=switch]:checked{background:#30d158}input[role=switch]:checked::after{
 /* Écran d'accueil et ticket à gratter */
 #home{position:fixed;inset:0;overflow:hidden;background:#000;touch-action:none;z-index:5}
 #home canvas{display:block}#pages>canvas{position:absolute;left:0;top:0;width:100%;will-change:transform}
-#ticket{position:absolute;left:50%;top:50%;width:var(--tw);margin:calc(var(--th)/-2) 0 0 calc(var(--tw)/-2);height:var(--th);filter:drop-shadow(0 14px 26px #0008);transform-origin:50% 50%}
-#ticket.in{animation:tin .62s cubic-bezier(.2,1.35,.4,1) both}@keyframes tin{from{opacity:0;transform:translateY(-34px) scale(.5) rotate(-9deg)}45%{opacity:1}to{transform:none}}
-#paper{position:absolute;inset:0;background:#12385f;color:#fff;text-align:center;transition:opacity .35s,transform .5s cubic-bezier(.5,0,.9,.5);--n:radial-gradient(circle at 50% 50%,#0000 5px,#000 5.5px);-webkit-mask:var(--n) 0 -7px/14px 100% repeat-x;mask:radial-gradient(circle at 7px 0,#0000 4.5px,#000 5px) 0 0/14px 51% repeat-x,radial-gradient(circle at 7px 100%,#0000 4.5px,#000 5px) 0 100%/14px 51% repeat-x;-webkit-mask:radial-gradient(circle at 7px 0,#0000 4.5px,#000 5px) 0 0/14px 51% repeat-x,radial-gradient(circle at 7px 100%,#0000 4.5px,#000 5px) 0 100%/14px 51% repeat-x}
-#paper b{display:block;margin-top:20px;font-size:27px;line-height:32px;font-weight:800;letter-spacing:-.02em;color:#ffd447}
-#paper span{display:block;font-size:14px;line-height:20px}
-#paper small{position:absolute;left:0;right:0;bottom:15px;font-size:12px;line-height:16px;font-variant-numeric:tabular-nums;color:#ffffffb8}
-#ticket.out #paper{opacity:0;transform:translateY(70px)}
-#slip{position:absolute;left:50%;top:50%;width:var(--cw);height:calc(var(--cw)*1.4);border-radius:calc(var(--cw)*.05);background:#fff;overflow:hidden;will-change:transform}
+#slip{position:absolute;left:50%;top:50%;width:var(--cw);height:calc(var(--cw)*1.4);border-radius:calc(var(--cw)*.05);background:#fff;overflow:hidden;will-change:transform;box-shadow:0 10px 30px #0007}
 #slip img{width:100%;height:100%;display:block;pointer-events:none}
-#slip.free{box-shadow:0 10px 30px #0007}
-#foil{position:absolute;inset:0;width:100%;height:100%;transition:opacity .3s}
+
+#foil{position:absolute;inset:0;width:100%;height:100%;transition:opacity .35s}
+#nowCard{width:44px;height:62px;border-radius:4px;background:#fff;object-fit:cover}
 #crumbs{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .shots{display:flex;gap:10px;overflow-x:auto;padding:4px 0 10px}.shots:empty{display:none}
 .shots div{flex:none;width:76px}.shots img{width:76px;height:150px;object-fit:cover;border-radius:9px;display:block}
@@ -179,16 +173,18 @@ input[role=switch]:checked{background:#30d158}input[role=switch]:checked::after{
     <button id="scan" class="wide">Scanner une carte de mon paquet</button>
     <button id="del" class="wide danger" hidden>Supprimer cette carte scannée</button>
 
-    <h2>Ticket à gratter</h2>
-    <p class="note" style="margin:0 0 10px">Fais une capture d'écran de chaque page de ton écran d'accueil, puis importe-les ici. Le ticket cache la carte choisie ci-dessus.</p>
+    <h2 id="homeSet">Carte à gratter</h2>
+    <div class="line-item"><span>Carte cachée</span><img id="nowCard" alt=""></div>
+    <button id="scanHome" class="wide">Scanner la carte de mon paquet</button>
+    <p class="note" style="margin:0 0 10px">Fais une capture d'écran de chaque page de ton écran d'accueil, puis importe-les ici.</p>
     <div class="shots" id="shots"></div>
     <button id="shotAdd" class="wide">Importer mes captures</button><input type="file" id="shotFile" accept="image/*" multiple hidden>
     <button id="homeGo" class="wide" disabled>Ouvrir l'écran d'accueil</button>
     <p class="note" id="shotMsg" role="status"></p>
-    <div class="line-item"><span>Ticket tout seul après</span><div class="seg" id="auto"><button data-v="0">Non</button><button data-v="3">3 s</button><button data-v="5">5 s</button><button data-v="10">10 s</button></div></div>
+    <div class="line-item"><span>Apparition seule après</span><div class="seg" id="auto"><button data-v="0">Non</button><button data-v="3">3 s</button><button data-v="5">5 s</button><button data-v="10">10 s</button></div></div>
     <label class="line-item"><span>Taille de la carte</span><input type="range" id="csize" min="0.6" max="1.1" step="0.01"></label>
     <div class="line-item"><span>Au lancement</span><div class="seg" id="launch"><button data-v="cam">Appareil photo</button><button data-v="home">Accueil</button></div></div>
-    <p class="note">Appui long : le ticket apparaît. Gratte, puis fais glisser la carte hors de l'écran. Deux doigts posés une seconde : retour aux réglages. Le ticket tout seul compte depuis ton dernier toucher.</p>
+    <p class="note">Appui long : la carte grise apparaît. Gratte, puis fais glisser la carte hors de l'écran. Deux doigts posés une seconde : retour aux réglages. L'apparition seule compte depuis ton dernier toucher.</p>
 
     <h2>Retour à la vraie carte</h2>
     <div class="line-item"><span>Chrono</span><div class="seg" id="timer"><button data-v="0">Non</button><button data-v="3">3 s</button><button data-v="5">5 s</button><button data-v="10">10 s</button><button data-v="20">20 s</button></div></div>
@@ -215,7 +211,6 @@ input[role=switch]:checked{background:#30d158}input[role=switch]:checked::after{
 
 <section id="home" aria-label="Écran d'accueil" hidden>
   <div id="pages"></div>
-  <div id="ticket" hidden><div id="paper"><b>Carte mystère</b><span>Gratte la zone argentée</span><small id="serial"></small></div></div>
   <div id="slip" hidden><img alt=""><canvas id="foil"></canvas></div>
   <canvas id="crumbs"></canvas>
 </section>
@@ -1456,6 +1451,7 @@ async function useCard(k) {
 }
 let tab = cfg.card.startsWith('scan-') ? 'mine' : cfg.card[0];
 function picker() {
+  $('nowCard').src = cardUrl(cfg.card);
   const s = $('suits'), g = $('cards'); s.textContent = ''; g.textContent = '';
   for (const [k, sign, name] of [...SUITS, ['mine', 'Scans', 'Mes cartes scannées']]) {
     const b = document.createElement('button'); b.textContent = sign; b.ariaLabel = name; b.className = (k === tab ? 'on ' : '') + ('HD'.includes(k) ? 'red' : k === 'mine' ? 'txt' : ''); b.onclick = () => { tab = k; picker(); }; s.append(b);
@@ -1486,7 +1482,9 @@ $('sens').value = cfg.sens; $('sens').oninput = () => { cfg.sens = +$('sens').va
 
 /* ---------- Scanner une vraie carte ---------- */
 const scanMode = on => { scanning = on; $('scanBar').hidden = !on; cam.classList.toggle('scanning', on); hint(''); };
-$('scan').onclick = () => { $('sheet').hidden = $('shade').hidden = true; scanMode(true); };
+let backHome = false;
+$('scanHome').onclick = () => { $('scan').click(); backHome = true; };
+$('scan').onclick = () => { backHome = false; $('sheet').hidden = $('shade').hidden = true; scanMode(true); };
 $('scanCancel').onclick = () => scanMode(false);
 function scanTick() {
   let t = 'Pose la carte à plat sur une table sombre, sans doigts dessus.', ok = false;
@@ -1498,7 +1496,7 @@ function scanTick() {
 }
 $('scanOk').onclick = () => {
   const c = view.flatten(tracker, last);
-  c.toBlob(async b => { const k = await store.add(b); await useCard(k); tab = 'mine'; scanMode(false); openSheet(); }, 'image/jpeg', .93);
+  c.toBlob(async b => { const k = await store.add(b); await useCard(k); tab = 'mine'; scanMode(false); openSheet(); if (backHome) $('homeSet').scrollIntoView(); }, 'image/jpeg', .93);
 };
 
 /* ---------- Écran d'accueil : captures, ticket à gratter, carte qui sort ---------- */
@@ -1619,46 +1617,41 @@ function closeHome() {
 $('homeGo').onclick = openHome;
 
 /* Ticket */
-const slip = $('slip'), foil = $('foil'), crumbs = $('crumbs'); let bits = [], cells = null, pos = { x: 0, y: 0, s: 1 }, goal = null;
-const place = () => slip.style.transform = `translate(-50%,-50%) translate3d(${pos.x}px,${pos.y}px,0) rotate(${pos.r || 0}deg) scale(${pos.s})`;
-function clearTicket() { home.step = 'idle'; $('ticket').hidden = slip.hidden = true; $('ticket').className = ''; slip.className = ''; slip.style.opacity = ''; bits = []; goal = null; const c = crumbs.getContext('2d'); c.clearRect(0, 0, crumbs.width, crumbs.height); }
+const slip = $('slip'), foil = $('foil'), crumbs = $('crumbs'); let bits = [], cells = null, pos = { x: 0, y: 0 }, goal = null;
+const place = () => slip.style.transform = `translate(-50%,-50%) translate3d(${pos.x}px,${pos.y}px,0)`;
+function clearTicket() { home.step = 'idle'; slip.hidden = true; bits = []; goal = null; const c = crumbs.getContext('2d'); c.clearRect(0, 0, crumbs.width, crumbs.height); }
 async function showTicket() {
   if (home.step !== 'idle') return; home.step = 'wait'; home.played = true; clearTimeout(home.auto);
   const im = slip.querySelector('img'); im.src = cardUrl(cfg.card); try { await im.decode(); } catch {}
   if (!home.on) return;
-  const w = innerWidth, h = innerHeight, cw = Math.round(Math.min(w * .64, (h - 230) / 1.4, 300)), th = cw * 1.4 + 142, tw = cw + 52, st = $('home').style;
-  st.setProperty('--cw', cw + 'px'); st.setProperty('--tw', tw + 'px'); st.setProperty('--th', th + 'px');
   // Vraie largeur d'une carte (63 mm) sur un iPhone : environ 6 points par millimètre
-  home.big = 63 * (devicePixelRatio > 2.5 ? 6.04 : 6.42) * cfg.csize / cw;
-  const R = () => String(1000 + Math.random() * 9000 | 0); $('serial').textContent = `N° ${R()} ${R()}`;
+  const w = innerWidth, h = innerHeight, cw = Math.round(63 * (devicePixelRatio > 2.5 ? 6.04 : 6.42) * cfg.csize); $('home').style.setProperty('--cw', cw + 'px');
   const r = Math.min(3, devicePixelRatio || 1); foil.width = cw * r; foil.height = cw * 1.4 * r; const x = foil.getContext('2d'); x.scale(r, r); paintFoil(x, cw, cw * 1.4); foil.style.opacity = 1; foil.hidden = false;
   crumbs.width = w * r; crumbs.height = h * r; crumbs.getContext('2d').scale(r, r);
-  cells = new Uint8Array(20 * 28); pos = { x: 0, y: 10, s: 1, r: 0, cw };
-  $('ticket').hidden = slip.hidden = false; $('ticket').className = 'in'; place();
-  slip.animate([{ opacity: 0, transform: `translate(-50%,-50%) translate(0,-24px) scale(.5) rotate(-9deg)` }, { opacity: 1, offset: .45 }, { transform: `translate(-50%,-50%) translate(0,10px)` }], { duration: 620, easing: 'cubic-bezier(.2,1.35,.4,1)' });
-  setTimeout(() => { if (home.step === 'wait') home.step = 'scratch'; }, 420);
+  cells = new Uint8Array(20 * 28); pos = { x: 0, y: 0, cw };
+  slip.hidden = false; place();
+  slip.animate([{ opacity: 0, transform: 'translate(-50%,-50%) scale(.86)' }, { opacity: 1, transform: 'translate(-50%,-50%)' }], { duration: 380, easing: 'cubic-bezier(.2,.9,.3,1)' });
+  setTimeout(() => { if (home.step === 'wait') home.step = 'scratch'; }, 250);
 }
-function paintFoil(x, w, h) {
-  const g = x.createLinearGradient(0, 0, w, h); [['0', '#aeb4bb'], ['.3', '#d5d9dd'], ['.5', '#b6bcc3'], ['.72', '#dfe2e5'], ['1', '#a4abb3']].forEach(([a, c]) => g.addColorStop(+a, c)); x.fillStyle = g; x.fillRect(0, 0, w, h);
-  x.fillStyle = '#7f8892'; x.globalAlpha = .38; x.font = '17px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  for (let j = 0; j * 30 < h + 30; j++) for (let i = 0; i * 34 < w + 34; i++) x.fillText('♠♥♣♦'[(i + j * 2) % 4] + '\uFE0E', i * 34 + (j % 2) * 17, j * 30 + 6);
-  x.globalAlpha = 1; x.fillStyle = g; x.fillRect(0, h / 2 - 27, w, 54); x.fillStyle = '#4d5660'; x.font = '800 23px -apple-system,Helvetica,Arial,sans-serif'; x.fillText('GRATTE ICI', w / 2, h / 2 + 1);
+function paintFoil(x, w, h) { // gris mat, léger grain, aucun texte
+  const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#b4b8bd'); g.addColorStop(.5, '#a6abb1'); g.addColorStop(1, '#b0b4b9'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 9000; i++) { x.fillStyle = i & 1 ? '#ffffff1c' : '#0000000f'; x.fillRect(Math.random() * w, Math.random() * h, 1, 1); }
 }
 function scratch(x0, y0, x1, y1) { // coordonnées écran
   const b = slip.getBoundingClientRect(), x = foil.getContext('2d'), w = b.width, h = b.height, d = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(d / 5));
   x.globalCompositeOperation = 'destination-out'; x.fillStyle = '#000';
   for (let i = 1; i <= n; i++) {
-    const a = x0 + (x1 - x0) * i / n - b.left, c = y0 + (y1 - y0) * i / n - b.top; x.beginPath(); x.arc(a, c, 17, 0, 7); x.fill();
-    for (let k = 0; k < 5; k++) { const t = Math.random() * 6.3, e = 15 + Math.random() * 6; x.beginPath(); x.arc(a + Math.cos(t) * e, c + Math.sin(t) * e, 1.5 + Math.random() * 3, 0, 7); x.fill(); }
+    const a = x0 + (x1 - x0) * i / n - b.left, c = y0 + (y1 - y0) * i / n - b.top; x.beginPath(); x.arc(a, c, 25, 0, 7); x.fill();
+    for (let k = 0; k < 5; k++) { const t = Math.random() * 6.3, e = 22 + Math.random() * 7; x.beginPath(); x.arc(a + Math.cos(t) * e, c + Math.sin(t) * e, 1.5 + Math.random() * 3, 0, 7); x.fill(); }
     if (a > -20 && c > -20 && a < w + 20 && c < h + 20) {
-      for (let j = 0; j < 28; j++) for (let q = 0; q < 20; q++) if (Math.hypot((q + .5) * w / 20 - a, (j + .5) * h / 28 - c) < 18) { if (!cells[j * 20 + q]) { cells[j * 20 + q] = 1; if (bits.length < 90) bits.push({ x: a + b.left, y: c + b.top, u: (Math.random() - .5) * 2.4, v: -Math.random() * 2, z: 1.2 + Math.random() * 2.6, r: Math.random() * 3, l: 1 }); } }
+      for (let j = 0; j < 28; j++) for (let q = 0; q < 20; q++) if (Math.hypot((q + .5) * w / 20 - a, (j + .5) * h / 28 - c) < 26) { if (!cells[j * 20 + q]) { cells[j * 20 + q] = 1; if (bits.length < 90) bits.push({ x: a + b.left, y: c + b.top, u: (Math.random() - .5) * 2.4, v: -Math.random() * 2, z: 1.2 + Math.random() * 2.6, r: Math.random() * 3, l: 1 }); } }
     }
   }
   if (cells.reduce((s, v) => s + v, 0) > cells.length * .6) reveal(); run();
 }
 function reveal() {
-  if (home.step !== 'scratch') return; home.step = 'opening'; foil.style.opacity = 0; $('ticket').className = 'out';
-  setTimeout(() => { if (home.step !== 'opening') return; $('ticket').hidden = true; foil.hidden = true; slip.classList.add('free'); goal = { x: 0, y: 0, s: home.big }; home.step = 'card'; run(); }, 380);
+  if (home.step !== 'scratch') return; home.step = 'opening'; foil.style.opacity = 0;
+  setTimeout(() => { if (home.step !== 'opening') return; foil.hidden = true; home.step = 'card'; }, 360);
 }
 
 /* Mouvement : une seule boucle, arrêtée quand rien ne bouge */
@@ -1671,10 +1664,10 @@ function tickHome(t) {
   } else if (act?.kind !== 'page') { home.x = home.to; home.v = 0; }
   drawPages();
   if (home.step === 'gone') {
-    pos.x += pos.vx * dt; pos.y += pos.vy * dt; place(); more = true; const w = pos.cw * pos.s, h = w * 1.4;
+    pos.x += pos.vx * dt; pos.y += pos.vy * dt; place(); more = true; const w = pos.cw, h = w * 1.4;
     if (Math.abs(pos.x) > (innerWidth + w) / 2 + 40 || Math.abs(pos.y) > (innerHeight + h) / 2 + 40) clearTicket();
   } else if (goal && act?.kind !== 'card') {
-    const z = 1 - Math.exp(-13 * dt); let far = 0; for (const e of ['x', 'y', 's']) { const d = goal[e] - pos[e]; pos[e] += d * z; far += Math.abs(d) * (e === 's' ? 200 : 1); }
+    const z = 1 - Math.exp(-13 * dt); let far = 0; for (const e of ['x', 'y']) { const d = goal[e] - pos[e]; pos[e] += d * z; far += Math.abs(d); }
     if (far < .3) { Object.assign(pos, goal); goal = null; } else more = true; place();
   }
   if (bits.length) {
@@ -1690,7 +1683,7 @@ const fingers = new Map(); let act = null; const H0 = $('home');
 H0.addEventListener('pointerdown', e => {
   e.preventDefault(); fingers.set(e.pointerId, 1); try { H0.setPointerCapture(e.pointerId); } catch {}
   clearTimeout(home.hold); clearTimeout(home.auto);
-  if (fingers.size > 1) { if (act?.kind === 'card') { goal = { x: 0, y: 0, s: home.big }; } act = null; run(); if (fingers.size === 2) home.hold = setTimeout(closeHome, 900); return; }
+  if (fingers.size > 1) { if (act?.kind === 'card') { goal = { x: 0, y: 0 }; } act = null; run(); if (fingers.size === 2) home.hold = setTimeout(closeHome, 900); return; }
   const a = act = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), vx: 0, vy: 0, kind: '' };
   const b = slip.getBoundingClientRect(), hit = e.clientX > b.left && e.clientX < b.right && e.clientY > b.top && e.clientY < b.bottom;
   if (home.step === 'idle') { a.kind = Math.abs(home.x - home.to) > .02 ? 'page' : 'touch'; a.from = home.x; if (a.kind === 'touch') home.hold = setTimeout(() => { if (act === a && a.kind === 'touch') { act = null; showTicket(); } }, 500); }
@@ -1716,7 +1709,7 @@ const up = e => {
       const d = Math.hypot(pos.x, pos.y), s = Math.hypot(a.vx, a.vy);
       if (e.type === 'pointerup' && (d > innerWidth * .28 || (s > .45 && d > 14))) { // la carte file dans le sens du geste
         const q = s > .15 ? [a.vx / s, a.vy / s] : [pos.x / d, pos.y / d], g = Math.max(1700, s * 1000); pos.vx = q[0] * g; pos.vy = q[1] * g; goal = null; home.step = 'gone';
-      } else goal = { x: 0, y: 0, s: home.big };
+      } else goal = { x: 0, y: 0 };
     }
     run();
   }
