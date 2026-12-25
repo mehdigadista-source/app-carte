@@ -160,7 +160,7 @@ html.tall,html.tall body{height:var(--H)}html.tall #cam,html.tall #start{display
 .shots p{display:flex;margin:4px 0 0;justify-content:space-between}.shots button{width:36px;height:36px;border-radius:9px;background:#39393d}.shots button:disabled{opacity:.35}
 #homeGo{background:var(--y);color:#000;font-weight:600}#homeGo:disabled{background:#39393d;color:#aeaeb2}
 </style>
-<link rel="stylesheet" href="tours.css?v=737b7b75">
+<link rel="stylesheet" href="tours.css?v=2f9188a2">
 </head>
 <body>
 <video id="video" playsinline muted autoplay aria-hidden="true"></video>
@@ -1642,6 +1642,7 @@ function record() {
 }
 
 $('thumb').onclick = () => {
+  if (tours?.vignette()) return;
   if (!take || recorder) return; const m = $('media'); m.textContent = ''; $('saveMsg').textContent = '';
   const isV = take.blob.type.startsWith('video'), el = document.createElement(isV ? 'video' : 'img');
   if (isV) { el.controls = true; el.playsInline = true; el.loop = true; } el.src = take.url; m.append(el); $('review').hidden = false;
@@ -1860,7 +1861,7 @@ const place = () => slip.style.transform = `translate(-50%,-50%) translate3d(${p
 function clearTicket() { tours?.H.clear(); home.step = 'idle'; slip.hidden = true; bits = []; goal = null; const c = crumbs.getContext('2d'); c.clearRect(0, 0, crumbs.width, crumbs.height); }
 async function showTicket() {
   if (home.step !== 'idle') return; home.step = 'wait'; home.played = true; clearTimeout(home.auto);
-  const im = slip.querySelector('img'); im.src = hiddenUrl(); try { await im.decode(); } catch {}
+  const im = slip.querySelector('img'); im.src = tours?.H.dos() || hiddenUrl(); try { await im.decode(); } catch {}
   if (!home.on) return;
   // Vraie largeur d'une carte (63 mm) sur un iPhone : environ 6 points par millimètre
   const w = innerWidth, h = home.h, cw = Math.round((isPay() ? 53.98 : 63) * (devicePixelRatio > 2.5 ? 6.04 : 6.42) * cfg.csize), ch = Math.round(cw * (isPay() ? 85.6 / 53.98 : 1.4)), grey = home.mode === 'gratter' && cfg[greyKey()], st = $('home').style; st.setProperty('--cw', cw + 'px'); st.setProperty('--ch', ch + 'px'); slip.style.borderRadius = isPay() ? cw * .064 + 'px' : '';
@@ -2054,15 +2055,17 @@ function findCard(px, w, h, ratio = 53.98 / 85.6) {
   if (!win) return null; const P = win.P;
   return { P: P.map(p => [Math.max(0, Math.min(w - 1, p[0])), Math.max(0, Math.min(h - 1, p[1]))]), sure: win.power };
 }
+const CROP_PAY = { w: 648, h: 1027, done: async b => { const buf = await b.arrayBuffer(); payOwn = ownUrl(buf); cfg.pay = 9; keep(); paintKind(); try { await shots.tx('readwrite', s => s.put(buf, 'pay')); } catch {} } }; let cropTo = CROP_PAY;
 let cropImg = null, pts = [], grab = -1, fit = null, drag0 = null;
-async function openCrop(f) {
+async function openCrop(f, to = CROP_PAY) {
+  cropTo = to;
   const i = new Image(); i.src = URL.createObjectURL(f); try { await i.decode(); } catch { return; }
   const k = Math.min(1, 2000 / Math.max(i.naturalWidth, i.naturalHeight)); cropImg = document.createElement('canvas'); cropImg.width = i.naturalWidth * k; cropImg.height = i.naturalHeight * k; cropImg.getContext('2d').drawImage(i, 0, 0, cropImg.width, cropImg.height); URL.revokeObjectURL(i.src);
   pts = []; $('crop').hidden = false; await autoCrop();
 }
 async function autoCrop() {
   const w = cropImg.width, h = cropImg.height, say = t => $('crop').querySelector('p').textContent = t; pts = [[.12, .12], [.88, .12], [.88, .88], [.12, .88]].map(([a, b]) => [a * w, b * h]); say('Recherche de la carte…'); paintCrop(); await new Promise(r => setTimeout(r, 40));
-  let r = null; try { r = findCard(cropImg.getContext('2d').getImageData(0, 0, w, h).data, w, h); } catch (e) { console.error(e); }
+  let r = null; try { r = findCard(cropImg.getContext('2d').getImageData(0, 0, w, h).data, w, h, cropTo.w / cropTo.h); } catch (e) { console.error(e); }
   if (r) pts = r.P; say(r ? 'Carte trouvée. Tu peux ajuster un coin si besoin.' : 'Carte introuvable : place les 4 points sur ses coins, ou reprends la photo sur un fond uni.'); paintCrop();
 }
 $('cropAuto').onclick = autoCrop;
@@ -2081,9 +2084,9 @@ for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { if (
 $('cropNo').onclick = () => $('crop').hidden = true;
 $('cropOk').onclick = () => {
   const len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]); let p = pts; if (len(p[0], p[1]) + len(p[2], p[3]) > len(p[1], p[2]) + len(p[3], p[0])) p = [p[3], p[0], p[1], p[2]]; // carte couchée : on la redresse
-  const M = homographyFrom(p), w = 648, h = 1027, S = cropImg.getContext('2d').getImageData(0, 0, cropImg.width, cropImg.height), c = document.createElement('canvas'); c.width = w; c.height = h; const o = new ImageData(w, h);
+  const M = homographyFrom(p), { w, h } = cropTo, S = cropImg.getContext('2d').getImageData(0, 0, cropImg.width, cropImg.height), c = document.createElement('canvas'); c.width = w; c.height = h; const o = new ImageData(w, h);
   for (let y = 0, j = 0; y < h; y++) for (let x = 0; x < w; x++, j += 4) { const [a, b] = apply(M, .004 + .992 * x / w, .003 + .994 * y / h), X = Math.max(0, Math.min(S.width - 2, a)), Y = Math.max(0, Math.min(S.height - 2, b)), i = ((Y | 0) * S.width + (X | 0)) * 4, u = X % 1, v = Y % 1, n = S.width * 4; for (let e = 0; e < 3; e++) o.data[j + e] = (S.data[i + e] * (1 - u) + S.data[i + 4 + e] * u) * (1 - v) + (S.data[i + n + e] * (1 - u) + S.data[i + n + 4 + e] * u) * v; o.data[j + 3] = 255; }
-  c.getContext('2d').putImageData(o, 0, 0); c.toBlob(async b => { const buf = await b.arrayBuffer(); payOwn = ownUrl(buf); cfg.pay = 9; keep(); paintKind(); $('crop').hidden = true; try { await shots.tx('readwrite', s => s.put(buf, 'pay')); } catch {} }, 'image/jpeg', .92);
+  c.getContext('2d').putImageData(o, 0, 0); c.toBlob(async b => { $('crop').hidden = true; await cropTo.done(b); }, 'image/jpeg', .92);
 };
 
 /* ---------- Fausse galerie : une grille géante de photos qui dessine une image ---------- */
@@ -2206,11 +2209,11 @@ await store.load();
 if (!cardUrl(cfg.card)) cfg.card = 'Ha';
 layout();
 // Menu des tours au lancement
-const outils = { $, cfg, keep, cardUrl, hiddenUrl, useCard, shots, home, tall, camOff, awake, start, openHome, openSheet, showTab, openGal, View, CardTracker, cornersOf, homographyFrom, buildMosaic, RANKS, G, run, pos: () => pos,
+const outils = { $, cfg, keep, cardUrl, hiddenUrl, useCard, shots, home, tall, camOff, awake, start, openHome, openSheet, showTab, openGal, View, CardTracker, cornersOf, homographyFrom, buildMosaic, RANKS, G, run, pos: () => pos, openCrop, scan: async c => { const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .93)), k = await store.add(b); await useCard(k); },
   get view() { return view; }, get tracker() { return tracker; }, get last() { return last; }, get mosa() { return mosa; } };
-try { tours = (await import('./tours.js?v=737b7b75')).init(outils); await tours.ready; tours.show(true); } catch (e) { console.error(e); start(); }
+try { tours = (await import('./tours.js?v=2f9188a2')).init(outils); await tours.ready; tours.show(true); } catch (e) { console.error(e); start(); }
 // Mise à jour : si une version plus récente est en ligne, la charger dès qu'on est sur le menu
-const VERSION = '737b7b75';
+const VERSION = '2f9188a2';
 async function majour() {
   try {
     const r = await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }), v = (await r.text()).trim(); if (!r.ok || !/^\w{4,16}$/.test(v) || v === VERSION || sessionStorage.getItem('maj') === v) return;
